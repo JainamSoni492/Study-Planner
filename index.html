@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Study Planner - exam readiness estimator</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%230e7c86%27/%3E%3Cpath d=%27M8 17l5 5 11-12%27 stroke=%27white%27 stroke-width=%273.5%27 fill=%27none%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<header class="hero">
+  <div class="hero-in">
+    <div>
+      <h1>Study Planner</h1>
+      <p>Tell it your quiz scores and deadline. It tells you where to spend each hour.</p>
+    </div>
+    <button type="button" id="theme" class="ghost">Dark mode</button>
+  </div>
+</header>
+
+<main class="layout">
+  <!-- ============ INPUTS ============ -->
+  <section class="panel" aria-labelledby="h-in">
+    <h2 id="h-in">Your inputs</h2>
+
+    <div class="slider">
+      <div class="srow"><label for="hoursN">Study hours per day</label><span class="num"><input id="hoursN" type="number" min="0.5" max="16" step="0.5" value="4" inputmode="decimal"> h</span></div>
+      <input id="hours" type="range" min="0.5" max="16" step="0.5" value="4" aria-label="Study hours per day slider">
+    </div>
+    <div class="slider">
+      <div class="srow"><label for="daysN">Days until exam</label><span class="num"><input id="daysN" type="number" min="1" max="365" step="1" value="21" inputmode="numeric"> d</span></div>
+      <input id="days" type="range" min="1" max="120" step="1" value="21" aria-label="Days until exam slider">
+    </div>
+
+    <div class="row">
+      <select id="preset" aria-label="Sample data"><option value="balanced">Balanced semester</option><option value="tight">Weak topics, tight deadline</option></select>
+      <button type="button" id="loadPreset" class="btn">Load sample</button>
+      <button type="button" id="reset" class="btn danger">Reset all</button>
+    </div>
+
+    <h3>Topics <span class="count" id="count">0</span></h3>
+    <div id="topicRows"></div>
+
+    <form id="addForm" class="addbox" novalidate>
+      <h4>Add a topic</h4>
+      <div class="line">
+        <input id="nSubject" type="text" maxlength="40" placeholder="Subject" aria-label="New subject" list="subjects" autocomplete="off">
+        <input id="nTopic" type="text" maxlength="60" placeholder="Topic" aria-label="New topic" autocomplete="off">
+      </div>
+      <datalist id="subjects"></datalist>
+      <div class="meta">
+        <span class="mini">Score</span><input id="nScore" type="range" min="0" max="100" step="1" value="50" aria-label="New topic quiz score"><output id="nBubble" class="bubble">50%</output>
+        <span class="mini">Difficulty</span><span id="addDiff"></span>
+      </div>
+      <button class="btn primary wide" type="submit">Add topic</button>
+    </form>
+    <p id="msg" class="msg" role="alert"></p>
+
+    <details class="privacy">
+      <summary>Saving and email (optional)</summary>
+      <label class="check"><input type="checkbox" id="remember"> Remember this plan in this browser</label>
+      <label class="check"><input type="checkbox" id="emailOptIn"> I want to prepare a summary email</label>
+      <div id="emailBox" hidden>
+        <label class="fld">Email address<input id="email" type="email" maxlength="254" autocomplete="email" placeholder="you@college.edu"></label>
+        <p class="note">Privacy: this site has no server. If you tick "Remember", your plan (and this address, if you opted in) is kept only in this browser's localStorage so it is still here next visit. Nothing is sent to us or anyone else. "Email draft" just opens your own mail app with the summary filled in.</p>
+      </div>
+      <button type="button" id="clearData" class="btn">Clear saved data</button>
+      <p id="storeNote" class="note"></p>
+    </details>
+  </section>
+
+  <!-- ============ RESULTS ============ -->
+  <section class="panel results" aria-labelledby="h-res">
+    <h2 id="h-res">Your plan</h2>
+    <p id="empty" class="hint" hidden>Fix the highlighted inputs to see your plan.</p>
+    <div id="out">
+      <div class="kpis">
+        <div class="kpi gaugecard" id="gaugeCard">
+          <div class="gauge">
+            <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="gtrack" cx="60" cy="60" r="52"/><circle class="gfill" id="gfill" cx="60" cy="60" r="52" stroke-dasharray="326.73" transform="rotate(-90 60 60)"/></svg>
+            <div class="gtext"><b id="rScore">0</b><span>%</span></div>
+          </div>
+          <div><span class="lbl">Predicted readiness</span><b id="rBand" class="bandtxt"></b><p id="rNote" class="small"></p></div>
+        </div>
+        <div class="kpi"><span class="lbl">Daily hours planned</span><b id="rHours" class="big"></b><small id="rHoursSub"></small></div>
+        <div class="kpi"><span class="lbl">Weak topics</span><b id="rWeak" class="big"></b><small id="rWeakSub"></small></div>
+        <div class="kpi"><span class="lbl">Time coverage</span><b id="rCov" class="big"></b><div class="track"><i id="covBar"></i></div></div>
+      </div>
+
+      <div class="whatif"><span class="lbl">What if you changed...</span><div id="chips" class="chips"></div></div>
+
+      <div class="actions">
+        <button type="button" class="btn primary" id="copy">Copy summary</button>
+        <button type="button" class="btn" id="download">Download .txt</button>
+        <button type="button" class="btn" id="print">Print</button>
+        <button type="button" class="btn" id="mailto" hidden>Email draft</button>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab" role="tab" data-tab="plan" aria-selected="true">Schedule</button>
+        <button type="button" class="tab" role="tab" data-tab="charts" aria-selected="false">Charts</button>
+        <button type="button" class="tab" role="tab" data-tab="today" aria-selected="false">Today</button>
+        <button type="button" class="tab" role="tab" data-tab="how" aria-selected="false">How it works</button>
+      </div>
+
+      <div data-panel="plan" role="tabpanel">
+        <ul id="warnings" class="warnings"></ul>
+        <div class="row between">
+          <div class="chips"><button type="button" class="chip" id="fAll" aria-pressed="true">All topics</button><button type="button" class="chip" id="fWeak" aria-pressed="false">Weak only</button></div>
+          <label class="inline">Sort<select id="sort"><option value="priority">Priority</option><option value="score">Lowest score</option><option value="subject">Subject</option></select></label>
+        </div>
+        <div class="tablewrap"><table>
+          <thead><tr><th>Topic</th><th class="n">Score</th><th>Difficulty</th><th>Priority</th><th class="n">Per day</th><th class="n">Total</th></tr></thead>
+          <tbody id="schedule"></tbody>
+        </table></div>
+        <p id="bySubject" class="hint small"></p>
+      </div>
+
+      <div data-panel="charts" role="tabpanel" hidden>
+        <div class="charts">
+          <div><h3>Daily time by subject</h3><div id="donutWrap"></div><ul id="legend" class="legend"></ul></div>
+          <div><h3>Quiz scores (marker = 60% weak line)</h3><div id="scoreBars"></div></div>
+        </div>
+      </div>
+
+      <div data-panel="today" role="tabpanel" hidden>
+        <div class="row between"><label class="inline">Start studying at<input id="start" type="time" value="18:00"></label>
+          <button type="button" class="btn" id="resetTicks">Clear ticks</button></div>
+        <div class="prog"><span id="dprog"></span><div class="track"><i id="dbar"></i></div></div>
+        <ol id="blocks" class="blocks"></ol>
+        <p class="hint small">Blocks run in priority order with 5-minute breaks. Tap the circle when a block is finished.</p>
+      </div>
+
+      <div data-panel="how" role="tabpanel" hidden>
+        <ol class="explain">
+          <li><b>Priority</b> of a topic: <code>raw = 0.6 x (100 - score)/100 + 0.4 x difficulty/5</code>, floored at 0.05 so no topic gets zero time.</li>
+          <li><b>Urgency</b>: <code>k = 1 + min(2, 3 / days)</code>. Each raw value is raised to the power k and the shares are normalised to 100%. Fewer days means a sharper focus on weak, hard topics.</li>
+          <li><b>Hours per day</b> = your daily hours x priority share. Shares sum to 100%, so the total equals your budget and is never negative.</li>
+          <li><b>Readiness</b>: base = average of the mean score and the difficulty-weighted score. Hours needed per topic = <code>4 x (1 - score) x (0.5 + 0.5 x difficulty)</code>. Coverage = min(1, hours available / hours needed). Readiness = <code>base + (100 - base) x 0.7 x coverage</code>.</li>
+          <li><b>Weak topic</b>: quiz score below 60%.</li>
+        </ol>
+        <p id="breakdown" class="small"></p>
+        <p class="disclaimer">This is a planning aid based on a simple model and the numbers you entered. It is not a prediction of your exam grade and cannot know your syllabus, teacher or exam format. Treat it as guidance and adjust with your own judgement.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">Foundations of AI mini project. Source and security notes are in the README.</footer>
+<div id="toast" class="toast" role="status" hidden></div>
+<script src="./js/engine.js"></script>
+<script src="./js/store.js"></script>
+<script src="./js/app.js"></script>
+</body>
+</html>
